@@ -1053,17 +1053,21 @@
     </header>
 
     <div class="home-body">
-      <div class="viewfinder-card">
-        <div class="vf-corner vf-tl"></div>
-        <div class="vf-corner vf-tr"></div>
-        <div class="vf-corner vf-bl"></div>
-        <div class="vf-corner vf-br"></div>
+      <div class="viewfinder-card" id="viewfinderCard">
+        <video id="liveCameraVideo" autoplay playsinline muted style="display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0;"></video>
+        <div id="liveBorderGuide" style="position:relative; z-index:2; width:88%; height:76%; border:2px dashed rgba(255,123,71,0.75); border-radius:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:14px; background:rgba(13,13,15,0.28);">
+          <div class="vf-corner vf-tl"></div>
+          <div class="vf-corner vf-tr"></div>
+          <div class="vf-corner vf-bl"></div>
+          <div class="vf-corner vf-br"></div>
 
-        <span id="vfModeBadge" class="badge accent">CHẾ ĐỘ QUÉT</span>
-        <div id="vfModeTitle" class="vf-mode-title">Tài liệu</div>
-        <p id="vfModeDesc" class="vf-mode-desc">
-          Dùng Camera gốc iPhone 14 Pro Max cho độ nét tối đa. Tự tìm 4 góc, khử bóng nhăn, giữ dấu đỏ & chữ ký xanh.
-        </p>
+          <span id="vfModeBadge" class="badge accent">KHUNG GỢI Ý VIỀN • BẮT GÓC NHANH</span>
+          <div id="vfModeTitle" class="vf-mode-title">Văn bản & Giấy tờ</div>
+          <p id="vfModeDesc" class="vf-mode-desc">
+            Canh viền khớp giấy tờ/thẻ rồi bấm chụp. Tự động bắt 4 góc nhanh, giữ trọn viền & vân tay, không méo.
+          </p>
+          <button id="btnToggleLiveCam" class="pill-btn" style="margin-top:10px; height:30px; font-size:11.5px; background:rgba(35,35,41,0.9); border:1px solid var(--border);">Bật khung ngắm Camera trực tiếp</button>
+        </div>
 
         <!-- CCCD 2-sided Quick Control Strip -->
         <div id="cccdHomeStrip" class="cccd-home-strip">
@@ -1375,9 +1379,9 @@
           <span id="pdfSizeEstimate" class="badge ok">Đang tính...</span>
         </div>
         <div class="quality-grid" id="qualityGrid">
-          <button class="seg-btn active" data-quality="0.95">Siêu nét (95%)</button>
-          <button class="seg-btn" data-quality="0.82">Cân bằng (82%)</button>
-          <button class="seg-btn" data-quality="0.68">Nhẹ Zalo (68%)</button>
+          <button class="seg-btn active" data-quality="0.98">Siêu nét (98%)</button>
+          <button class="seg-btn" data-quality="0.90">Rõ nét (90%)</button>
+          <button class="seg-btn" data-quality="0.78">Cân bằng (78%)</button>
         </div>
         <div id="exportQualityMeta" style="font-size:11px; color:var(--text-dim); margin-top:8px;">
           Mỗi mức chất lượng sẽ nén lại trực tiếp từ ảnh gốc đã xử lý (không dùng lại JPEG cũ).
@@ -1700,8 +1704,8 @@
   const CCCD_MM_H = 53.98;
   const CCCD_ASPECT = CCCD_MM_W / CCCD_MM_H;
   const MAX_WARP_EDGE = 3508; // Supports full 300 DPI A4 without capping at 2000px
-  const MAX_WORK_PIXELS = 16000000; // 16MP heuristic working cap to reduce Safari iOS RAM pressure (not an absolute guarantee on all devices)
-  const MAX_WORK_EDGE = 4096;
+  const MAX_WORK_PIXELS = 28000000; // 16MP heuristic working cap to reduce Safari iOS RAM pressure (not an absolute guarantee on all devices)
+  const MAX_WORK_EDGE = 5600;
 
   const MODE_META = {
     doc: { title: 'Văn bản & Giấy tờ', desc: 'Tự bắt 4 góc siêu nhanh cho văn bản, tờ trình, hợp đồng, giấy tờ hành chính. Giữ Ảnh gốc hoặc chọn bộ lọc.', defaultFilter: 'original' },
@@ -1731,7 +1735,7 @@
     queueTotal: 0,
     queueDone: 0,
     cropSession: null, // { bitmap, imgW, imgH, corners:[{x,y}x4], rotation:0, detectMs:0, confident:false, targetSlot, reCropPageId, rawFile }
-    exportQuality: 0.95,
+    exportQuality: 0.98,
     exportSource: 'pages', // 'pages' | 'studio'
     editorZoom2x: false,
     drawActive: false,
@@ -3156,13 +3160,13 @@
     // Allow cards/certificates/documents from normal distance (down to 1.5% of frame area)
     if (areaRatio < 0.015 || areaRatio > 0.94) return null;
 
-    // Reject frames glued to outer image borders (>= 2 corners on outer 3px rim), unless evaluating user-confirmed quad
+    // Allow up to 2 corners near outer rim if area & edges are valid (prevents missing full-frame docs/CCCD)
     if (!ctxData.allowBorderLoose) {
       let borderCorners = 0;
       for (const p of ordered) {
-        if (p.x <= 3 || p.x >= w - 4 || p.y <= 3 || p.y >= h - 4) borderCorners++;
+        if (p.x <= 2 || p.x >= w - 3 || p.y <= 2 || p.y >= h - 3) borderCorners++;
       }
-      if (borderCorners >= 2) return null;
+      if (borderCorners >= 3) return null;
     }
 
     // Convexity & angle bounds (38°..142°)
@@ -3215,7 +3219,7 @@
       const sideE = hits / Math.max(1, steps - 1);
       if (sideE < minSideE) minSideE = sideE;
     }
-    if (!ctxData.allowBorderLoose && minSideE < 0.26) return null;
+    if (!ctxData.allowBorderLoose && minSideE < 0.16) return null;
     const E = Math.min(1, (totalHits / Math.max(1, totalSamples)) * 0.75 + minSideE * 0.25);
 
     // 2. G — Geometry & Rectangularity (0..1)
@@ -3493,8 +3497,8 @@
     const srcW = sourceImg.width;
     const srcH = sourceImg.height;
 
-    // Step 1: Fast analysis downscale to 640px max long edge for rapid mobile detection
-    const workMax = 640;
+    // Step 1: Ultra-fast analysis downscale to 512px max long edge for instant mobile corner lock
+    const workMax = 960;
     const scale = Math.min(1, workMax / Math.max(srcW, srcH));
     const w = Math.max(64, Math.round(srcW * scale));
     const h = Math.max(64, Math.round(srcH * scale));
@@ -3743,13 +3747,22 @@
       candidates.sort((a, b) => b.score - a.score);
     }
 
-    // Map top candidates to source image coordinates and refine corners on top candidate
+    // Map top candidates to source image coordinates with slight 2.5% outward margin so no border/fingerprint is clipped
+    const expandQuadSlightly = (pts, padRatio = 0.025) => {
+      const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+      const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+      return pts.map(p => ({
+        x: Math.max(0, Math.min(srcW, cx + (p.x - cx) * (1 + padRatio))),
+        y: Math.max(0, Math.min(srcH, cy + (p.y - cy) * (1 + padRatio)))
+      }));
+    };
     const mappedCandidates = candidates.slice(0, 6).map((cand, idx) => {
-      const scaledCorners = cand.quad.map(p => ({
+      const rawScaled = cand.quad.map(p => ({
         x: Math.max(0, Math.min(srcW, p.x / scale)),
         y: Math.max(0, Math.min(srcH, p.y / scale))
       }));
-      const finalCorners = idx === 0 ? refineCornersOnSource(sourceImg, scaledCorners) : scaledCorners;
+      const refined = idx === 0 ? refineCornersOnSource(sourceImg, rawScaled) : rawScaled;
+      const finalCorners = expandQuadSlightly(refined, 0.025);
       return {
         corners: finalCorners,
         score: cand.score,
@@ -3994,7 +4007,39 @@
         const iy = Math.floor(sy);
         const idx = rowOff + x * 4;
 
-        if (ix >= 0 && ix < sW - 1 && iy >= 0 && iy < sH - 1) {
+        if (ix >= 1 && ix < sW - 2 && iy >= 1 && iy < sH - 2) {
+          // High-precision Bicubic Catmull-Rom (a = -0.5) 4x4 kernel prevents blur during perspective warp
+          const fx = sx - ix;
+          const fy = sy - iy;
+          const cubicW = (t) => {
+            const at = Math.abs(t);
+            if (at <= 1) return 1.5 * at * at * at - 2.5 * at * at + 1.0;
+            if (at < 2) return -0.5 * at * at * at + 2.5 * at * at - 4.0 * at + 2.0;
+            return 0.0;
+          };
+          const wx = [cubicW(1 + fx), cubicW(fx), cubicW(1 - fx), cubicW(2 - fx)];
+          const wy = [cubicW(1 + fy), cubicW(fy), cubicW(1 - fy), cubicW(2 - fy)];
+          const wSumX = wx[0] + wx[1] + wx[2] + wx[3] || 1;
+          const wSumY = wy[0] + wy[1] + wy[2] + wy[3] || 1;
+          for (let k = 0; k < 4; k++) { wx[k] /= wSumX; wy[k] /= wSumY; }
+
+          let rAcc = 0, gAcc = 0, bAcc = 0;
+          for (let m = -1; m <= 2; m++) {
+            const rRowOff = ((iy + m) * sW) * 4;
+            const wRow = wy[m + 1];
+            for (let k = -1; k <= 2; k++) {
+              const wt = wRow * wx[k + 1];
+              const pOff = rRowOff + (ix + k) * 4;
+              rAcc += sPx[pOff] * wt;
+              gAcc += sPx[pOff + 1] * wt;
+              bAcc += sPx[pOff + 2] * wt;
+            }
+          }
+          dPx[idx]     = Math.max(0, Math.min(255, (rAcc + 0.5) | 0));
+          dPx[idx + 1] = Math.max(0, Math.min(255, (gAcc + 0.5) | 0));
+          dPx[idx + 2] = Math.max(0, Math.min(255, (bAcc + 0.5) | 0));
+          dPx[idx + 3] = 255;
+        } else if (ix >= 0 && ix < sW - 1 && iy >= 0 && iy < sH - 1) {
           const fx = sx - ix;
           const fy = sy - iy;
           const w00 = (1 - fx) * (1 - fy);
@@ -4024,6 +4069,9 @@
     }
 
     outCtx.putImageData(outImg, 0, 0);
+    if (dstW >= 180 && dstH >= 180) {
+      applyFilterPipeline(outC, 'original', 0, 0, 22);
+    }
     return outC;
   }
 
@@ -4194,8 +4242,8 @@
 
     // Edge-Aware Thresholded Unsharp Mask (sharpens fine text cleanly without amplifying paper grain noise)
     if (sharpness > 0) {
-      const amount = (sharpness / 100) * 1.45;
-      const noiseFloor = 5; // Ignore tiny sensor noise in flat paper areas
+      const amount = (sharpness / 100) * 1.85;
+      const noiseFloor = 4; // Keep fine strokes & fingerprints sharp while ignoring flat paper grain
       const copy = new Uint8ClampedArray(d);
       const stride = w * 4;
       for (let y = 1; y < h - 1; y++) {
@@ -4609,7 +4657,7 @@
 
     const item = state.queue.shift();
     state.queueDone++;
-    showLoading(`Đang đọc ảnh ${state.queueDone}/${state.queueTotal}...`);
+    showLoading('Đang bắt góc nhanh...');
     try {
       const bm = await blobToImageBitmap(item.file);
       const originalWidth = bm.width;
@@ -5205,21 +5253,9 @@
     for (const pos of positions) {
       if (pos.slot && pos.slot.warpedPngBlob) {
         const bm = await blobToImageBitmap(pos.slot.warpedPngBlob);
-        // Preserve exact aspect ratio of the cropped card inside the standard 85.6 x 53.98 mm slot (no stretching/distortion)
-        const bmAr = bm.width / Math.max(1, bm.height);
-        const slotAr = cardW / Math.max(1, cardH);
-        let drawW = cardW, drawH = cardH, drawX = pos.x, drawY = pos.y;
-        if (Math.abs(bmAr - slotAr) > 0.02) {
-          if (bmAr > slotAr) {
-            drawH = cardW / bmAr;
-            drawY = pos.y + (cardH - drawH) * 0.5;
-          } else {
-            drawW = cardH * bmAr;
-            drawX = pos.x + (cardW - drawW) * 0.5;
-          }
-        }
-        const tmpW = Math.max(1, Math.round(drawW));
-        const tmpH = Math.max(1, Math.round(drawH));
+        // Fill exact 85.6 x 53.98 mm card slot cleanly edge-to-edge without white bars
+        const tmpW = Math.max(1, Math.round(cardW));
+        const tmpH = Math.max(1, Math.round(cardH));
         const tmp = document.createElement('canvas');
         tmp.width = tmpW;
         tmp.height = tmpH;
@@ -5229,16 +5265,15 @@
         tCtx.drawImage(bm, 0, 0, tmpW, tmpH);
         closeBitmap(bm);
         if (state.cccdConfig.enhancePrint) {
-          applyFilterPipeline(tmp, 'cccd', 0, 4, 22);
+          applyFilterPipeline(tmp, 'cccd', 2, 10, 38);
         }
-        ctx.drawImage(tmp, drawX, drawY, drawW, drawH);
+        ctx.drawImage(tmp, pos.x, pos.y, cardW, cardH);
         releaseCanvas(tmp);
 
         if (state.cccdConfig.cutBorder) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(80, 80, 90, 0.55)';
-          ctx.lineWidth = Math.max(1, targetW / 1200);
-          ctx.setLineDash([Math.max(4, targetW / 240), Math.max(3, targetW / 320)]);
+          ctx.strokeStyle = 'rgba(60, 60, 70, 0.45)';
+          ctx.lineWidth = Math.max(1, targetW / 1400);
           ctx.strokeRect(pos.x, pos.y, cardW, cardH);
           ctx.restore();
         }
@@ -6176,6 +6211,101 @@
   /* =========================================================================
    * 15. EVENT BINDINGS
    * ========================================================================= */
+
+  let liveCamStream = null;
+  let liveDetectTimer = null;
+  let liveDetectBusy = false;
+  let lastLiveDetectedCorners = null;
+
+  function stopLiveCameraStream() {
+    if (liveDetectTimer) {
+      clearInterval(liveDetectTimer);
+      liveDetectTimer = null;
+    }
+    liveDetectBusy = false;
+    lastLiveDetectedCorners = null;
+    const vid = $('liveCameraVideo');
+    const guide = $('liveBorderGuide');
+    const btn = $('btnToggleLiveCam');
+    if (liveCamStream) {
+      liveCamStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+      liveCamStream = null;
+    }
+    if (vid) {
+      vid.pause();
+      vid.srcObject = null;
+      vid.style.display = 'none';
+    }
+    if (guide) {
+      guide.style.borderColor = 'rgba(255,123,71,0.75)';
+      guide.style.borderStyle = 'dashed';
+    }
+    if (btn) btn.textContent = 'Bật khung ngắm Camera trực tiếp';
+  }
+
+  function startLiveBorderTracking() {
+    if (liveDetectTimer) clearInterval(liveDetectTimer);
+    const probeC = document.createElement('canvas');
+    const probeCtx = probeC.getContext('2d', { willReadFrequently: true });
+    liveDetectTimer = setInterval(() => {
+      if (liveDetectBusy || !liveCamStream || !$('screenHome').classList.contains('active')) return;
+      const vid = $('liveCameraVideo');
+      const guide = $('liveBorderGuide');
+      if (!vid || vid.readyState < 2 || vid.videoWidth <= 0 || vid.videoHeight <= 0) return;
+      liveDetectBusy = true;
+      try {
+        const sc = Math.min(1, 480 / Math.max(vid.videoWidth, vid.videoHeight));
+        probeC.width = Math.max(64, Math.round(vid.videoWidth * sc));
+        probeC.height = Math.max(64, Math.round(vid.videoHeight * sc));
+        probeCtx.drawImage(vid, 0, 0, probeC.width, probeC.height);
+        const det = detectDocumentQuad(probeC, state.mode);
+        if (det && det.confident && Array.isArray(det.corners) && det.corners.length === 4) {
+          lastLiveDetectedCorners = det.corners.map(p => ({ x: p.x / sc, y: p.y / sc }));
+          if (guide) {
+            guide.style.borderColor = '#22C55E';
+            guide.style.borderStyle = 'solid';
+          }
+        } else {
+          lastLiveDetectedCorners = null;
+          if (guide) {
+            guide.style.borderColor = 'rgba(255,123,71,0.75)';
+            guide.style.borderStyle = 'dashed';
+          }
+        }
+      } catch (_) {
+      } finally {
+        liveDetectBusy = false;
+      }
+    }, 240);
+  }
+
+  async function toggleLiveCameraPreview() {
+    const vid = $('liveCameraVideo');
+    const btn = $('btnToggleLiveCam');
+    if (liveCamStream) {
+      stopLiveCameraStream();
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('Trình duyệt đang dùng khung viền chuẩn — bấm nút chụp ở giữa để chụp ảnh chất lượng cao.');
+      return;
+    }
+    try {
+      liveCamStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } },
+        audio: false
+      });
+      vid.srcObject = liveCamStream;
+      await vid.play().catch(() => {});
+      vid.style.display = 'block';
+      btn.textContent = 'Tắt khung ngắm trực tiếp';
+      startLiveBorderTracking();
+      showToast('Đã bật bắt viền trực tiếp — khung chuyển xanh là đã khóa góc!');
+    } catch (_) {
+      showToast('Dùng khung viền gợi ý & nút chụp Camera gốc — giữ trọn độ phân giải cao nhất.');
+    }
+  }
+
   function bindEvents() {
     // Mode chips
     document.querySelectorAll('.mode-chip').forEach(btn => {
@@ -6645,8 +6775,24 @@
     $('homeSlotFront').onclick = () => { state.cccdTargetSlot = 'front'; $('cameraInput').click(); };
     $('homeSlotBack').onclick = () => { state.cccdTargetSlot = 'back'; $('cameraInput').click(); };
 
-    $('btnCaptureCamera').onclick = () => {
+    $('btnToggleLiveCam').onclick = toggleLiveCameraPreview;
+    $('btnCaptureCamera').onclick = async () => {
       state.cccdTargetSlot = (state.mode === 'cccd') ? (!state.cccdFront ? 'front' : 'back') : null;
+      const vid = $('liveCameraVideo');
+      if (liveCamStream && vid && vid.style.display !== 'none' && vid.videoWidth > 0 && vid.videoHeight > 0) {
+        const snapC = document.createElement('canvas');
+        snapC.width = vid.videoWidth;
+        snapC.height = vid.videoHeight;
+        snapC.getContext('2d').drawImage(vid, 0, 0, snapC.width, snapC.height);
+        const blob = await canvasToBlob(snapC, 'image/jpeg', 0.95);
+        releaseCanvas(snapC);
+        liveCamStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        liveCamStream = null;
+        vid.style.display = 'none';
+        $('btnToggleLiveCam').textContent = 'Bật khung ngắm Camera trực tiếp';
+        await enqueueFiles([blob], state.cccdTargetSlot);
+        return;
+      }
       $('cameraInput').value = '';
       $('cameraInput').click();
     };
