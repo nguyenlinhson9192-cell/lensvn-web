@@ -1080,11 +1080,11 @@
 
       <div>
         <div class="mode-strip" id="modeStrip">
-          <button class="mode-chip active" data-mode="doc">Tài liệu</button>
-          <button class="mode-chip" data-mode="cccd">CCCD 2 mặt</button>
+          <button class="mode-chip active" data-mode="doc">Văn bản / Giấy tờ</button>
+          <button class="mode-chip" data-mode="certificate">Bằng cấp / Khai sinh</button>
+          <button class="mode-chip" data-mode="cccd">CCCD / Thẻ 2 mặt</button>
+          <button class="mode-chip" data-mode="card">Thẻ / Bằng lái</button>
           <button class="mode-chip" data-mode="whiteboard">Bảng trắng</button>
-          <button class="mode-chip" data-mode="card">Danh thiếp</button>
-          <button class="mode-chip" data-mode="object">Vật thể CN</button>
           <button class="mode-chip" data-mode="photo">Ảnh gốc</button>
         </div>
       </div>
@@ -1704,11 +1704,12 @@
   const MAX_WORK_EDGE = 4096;
 
   const MODE_META = {
-    doc: { title: 'Tài liệu', desc: 'Ban đầu giữ nguyên Ảnh gốc sắc nét, tự phục hồi tỷ lệ thẳng không méo. Bấm chọn Bộ lọc khi muốn xóa nhăn giấy.', defaultFilter: 'original' },
-    cccd: { title: 'CCCD 2 mặt (300 DPI)', desc: 'Chụp riêng Mặt trước & Mặt sau, ghép chuẩn tỷ lệ 85,6×53,98 mm lên trang A4 300 DPI (2480×3508 px).', defaultFilter: 'original' },
-    whiteboard: { title: 'Bảng trắng', desc: 'Ban đầu giữ Ảnh gốc rõ nét, bấm bộ lọc Bảng trắng khi cần làm sạch nền lóa đèn.', defaultFilter: 'original' },
-    card: { title: 'Danh thiếp / Thẻ', desc: 'Cắt thẳng cân đối cho danh thiếp, thẻ bảo hiểm, giấy phép lái xe.', defaultFilter: 'original' },
-    object: { title: 'Vật thể hình chữ nhật', desc: 'Tách riêng hộp sản phẩm, bao bì, điều khiển, bảng hiệu nằm lồng trên nền phức tạp.', defaultFilter: 'original' },
+    doc: { title: 'Văn bản & Giấy tờ', desc: 'Tự bắt 4 góc siêu nhanh cho văn bản, tờ trình, hợp đồng, giấy tờ hành chính. Giữ Ảnh gốc hoặc chọn bộ lọc.', defaultFilter: 'original' },
+    certificate: { title: 'Bằng cấp & Khai sinh', desc: 'Tối ưu bắt khung khổ rộng cho bằng tốt nghiệp, giấy khai sinh, sổ hộ tịch, quyết định. Căn thẳng không méo.', defaultFilter: 'original' },
+    cccd: { title: 'Thẻ / CCCD / GPLX', desc: 'Tự bắt khung thẻ (CCCD, bằng lái xe, thẻ xác nhận), ghép chuẩn 85,6×53,98 mm lên A4 300 DPI (2480×3508 px).', defaultFilter: 'original' },
+    card: { title: 'Thẻ & Danh thiếp', desc: 'Bắt góc nhanh cho CCCD, bằng lái xe, thẻ bảo hiểm, thẻ xác nhận, danh thiếp.', defaultFilter: 'original' },
+    whiteboard: { title: 'Bảng trắng', desc: 'Giữ Ảnh gốc rõ nét, chọn bộ lọc Bảng trắng khi cần làm sạch nền lóa đèn.', defaultFilter: 'original' },
+    object: { title: 'Vật thể hình chữ nhật', desc: 'Tách khung vật thể chữ nhật nằm trên nền phức tạp.', defaultFilter: 'original' },
     photo: { title: 'Ảnh gốc', desc: 'Cắt phẳng phối cảnh cân đối và giữ nguyên màu sắc trung thực 100%.', defaultFilter: 'original' }
   };
 
@@ -2433,6 +2434,7 @@
     version: 1,
     modes: {
       doc: createDefaultModeModel(),
+      certificate: createDefaultModeModel(),
       cccd: createDefaultModeModel(),
       whiteboard: createDefaultModeModel(),
       card: createDefaultModeModel(),
@@ -3151,8 +3153,8 @@
     const frameArea = w * h;
     const areaRatio = area / frameArea;
 
-    // Allow smaller objects (down to 2.2% of frame area, e.g., remote control or card from normal distance)
-    if (areaRatio < 0.022 || areaRatio > 0.92) return null;
+    // Allow cards/certificates/documents from normal distance (down to 1.5% of frame area)
+    if (areaRatio < 0.015 || areaRatio > 0.94) return null;
 
     // Reject frames glued to outer image borders (>= 2 corners on outer 3px rim), unless evaluating user-confirmed quad
     if (!ctxData.allowBorderLoose) {
@@ -3275,19 +3277,23 @@
     const normAr = ar >= 1 ? ar : 1 / Math.max(0.01, ar); // >= 1.0
     let R = 0.72;
     if (mode === 'cccd') {
-      // CCCD ISO/IEC 7810 ID-1 ratio = 1.586
+      // CCCD / ID-1 / Driving license / Confirmation card ratio = 1.586
       const diff = Math.abs(normAr - CCCD_ASPECT);
-      R = Math.max(0.15, 1 - diff / 0.95);
+      R = Math.max(0.20, 1 - diff / 0.95);
     } else if (mode === 'card') {
-      const diff = Math.abs(normAr - 1.62);
-      R = Math.max(0.20, 1 - diff / 1.1);
+      const diff = Math.abs(normAr - 1.586);
+      R = Math.max(0.25, 1 - diff / 1.05);
+    } else if (mode === 'certificate') {
+      // Diplomas / Birth certificates / Official certificates: ~1.414 .. 1.65
+      const diff = Math.abs(normAr - 1.45);
+      R = Math.max(0.35, 1 - diff / 1.5);
     } else if (mode === 'object') {
       // Rectangular objects (remotes, boxes, pouches) typically have aspect 1.25 .. 4.2
       R = (normAr >= 1.15 && normAr <= 4.5) ? 0.92 : 0.45;
     } else if (mode === 'doc') {
-      // A4 / Letter / Receipt / Packaging: 1.15 .. 2.2
+      // A4 / Letter / Administrative documents: 1.15 .. 2.2
       const diff = Math.abs(normAr - 1.414);
-      R = Math.max(0.35, 1 - diff / 1.6);
+      R = Math.max(0.38, 1 - diff / 1.6);
     } else if (mode === 'whiteboard') {
       R = (normAr >= 1.1 && normAr <= 2.5) ? 0.88 : 0.55;
     }
@@ -3487,8 +3493,8 @@
     const srcW = sourceImg.width;
     const srcH = sourceImg.height;
 
-    // Step 1: Analysis downscale to 768px max long edge (single-level analysis)
-    const workMax = 768;
+    // Step 1: Fast analysis downscale to 640px max long edge for rapid mobile detection
+    const workMax = 640;
     const scale = Math.min(1, workMax / Math.max(srcW, srcH));
     const w = Math.max(64, Math.round(srcW * scale));
     const h = Math.max(64, Math.round(srcH * scale));
@@ -5199,16 +5205,33 @@
     for (const pos of positions) {
       if (pos.slot && pos.slot.warpedPngBlob) {
         const bm = await blobToImageBitmap(pos.slot.warpedPngBlob);
+        // Preserve exact aspect ratio of the cropped card inside the standard 85.6 x 53.98 mm slot (no stretching/distortion)
+        const bmAr = bm.width / Math.max(1, bm.height);
+        const slotAr = cardW / Math.max(1, cardH);
+        let drawW = cardW, drawH = cardH, drawX = pos.x, drawY = pos.y;
+        if (Math.abs(bmAr - slotAr) > 0.02) {
+          if (bmAr > slotAr) {
+            drawH = cardW / bmAr;
+            drawY = pos.y + (cardH - drawH) * 0.5;
+          } else {
+            drawW = cardH * bmAr;
+            drawX = pos.x + (cardW - drawW) * 0.5;
+          }
+        }
+        const tmpW = Math.max(1, Math.round(drawW));
+        const tmpH = Math.max(1, Math.round(drawH));
         const tmp = document.createElement('canvas');
-        tmp.width = Math.round(cardW);
-        tmp.height = Math.round(cardH);
+        tmp.width = tmpW;
+        tmp.height = tmpH;
         const tCtx = tmp.getContext('2d');
-        tCtx.drawImage(bm, 0, 0, tmp.width, tmp.height);
+        tCtx.imageSmoothingEnabled = true;
+        tCtx.imageSmoothingQuality = 'high';
+        tCtx.drawImage(bm, 0, 0, tmpW, tmpH);
         closeBitmap(bm);
         if (state.cccdConfig.enhancePrint) {
           applyFilterPipeline(tmp, 'cccd', 0, 4, 22);
         }
-        ctx.drawImage(tmp, pos.x, pos.y, cardW, cardH);
+        ctx.drawImage(tmp, drawX, drawY, drawW, drawH);
         releaseCanvas(tmp);
 
         if (state.cccdConfig.cutBorder) {
